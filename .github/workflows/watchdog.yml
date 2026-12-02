@@ -1,0 +1,76 @@
+name: JyracBOT watchdog
+
+# 外から /health を見て、落ちていたら、deploy-secrets.yml を起動して、直す（rclone の watchdog と同じ考え方）。
+#
+# なぜ要るか: wrapped token と NetBird のキーは、使い切り。Bot が落ちて（process.exit や、Render の再起動）、
+# 同じ環境変数で起動し直されても、unwrap できないので、起動できない。デプロイし直して、新しいトークンを渡す必要がある。
+#
+# 起動のしかた: rclone と同じく、外部のスケジューラ（cron-job.org など）から、GitHub API の
+# workflow_dispatch で、数分おきに起動する。/health への通信は、Render 無料プランのスリープを避ける役も兼ねる。
+#
+# 設定: リポジトリの Variables に BOT_HEALTH_URL（例 https://bot.example.com/health）を入れる。
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  watchdog:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check health
+        id: check
+        env:
+          HEALTH_URL: ${{ vars.BOT_HEALTH_URL }}
+        run: |
+          if [ -z "${HEALTH_URL:-}" ]; then
+            echo "::error::BOT_HEALTH_URL（リポジトリの Variables）が未設定です"; exit 1
+          fi
+          # /health は、Discord の Gateway に接続できていれば 200、できていなければ 503
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$HEALTH_URL") || CODE="000"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "health: HTTP $CODE"
+
+      - name: Trigger redeploy if unhealthy
+        if: steps.check.outputs.code == '000' || steps.check.outputs.code == '404' || (steps.check.outputs.code >= '500' && steps.check.outputs.code < '600')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPLOY_WORKFLOW: deploy-secrets.yml
+          REPO: ${{ github.repository }}
+        run: |
+          CODE="${{ steps.check.outputs.code }}"
+          API="https://api.github.com/repos/${REPO}/actions/workflows/${DEPLOY_WORKFLOW}"
+
+          # 900 秒以内に、デプロイしていたら、起動しない（デプロイの連発を避ける。ビルド中の 5xx も、ここで吸収する）
+          MIN_AGE=900
+          LAST=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "${API}/runs?per_page=1" \
+            | jq -r '.workflow_runs[0].created_at // empty')
+
+          AGE=999999
+          if [ -n "$LAST" ]; then
+            AGE=$(( $(date +%s) - $(date -d "$LAST" +%s) ))
+          fi
+
+          if [ "$AGE" -lt "$MIN_AGE" ]; then
+            echo "::error::Bot returned HTTP $CODE, but the last deploy ran ${AGE}s ago (<${MIN_AGE}s). Skipping redeploy to avoid a deploy storm."
+            exit 1
+          fi
+
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "${API}/dispatches" \
+            -d '{"ref":"main"}') || STATUS="000"
+
+          if [ "$STATUS" != "204" ]; then
+            echo "::error::Bot returned HTTP $CODE and the redeploy dispatch FAILED (HTTP $STATUS). Check the workflow file name (${DEPLOY_WORKFLOW})."
+            exit 1
+          fi
+
+          echo "::error::Bot returned HTTP $CODE - triggered redeploy, please check why it went down"
+          exit 1
