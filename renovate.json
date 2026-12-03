@@ -12,7 +12,7 @@
   "timezone": "Asia/Tokyo",
   "minimumReleaseAge": "3 days",
   "internalChecksFilter": "strict",
-  "prConcurrentLimit": 1,
+  "prConcurrentLimit": 0,
   "automerge": false,
   "labels": [
     "renovate"
