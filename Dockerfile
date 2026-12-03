@@ -2,7 +2,7 @@
 # 構成は rclone の Dockerfile と同じ（bao と netbird を同梱）。
 
 # nbtcp: NetBird の SOCKS5 経由で、ブローカー（discord-secretless）へバイトをそのまま流す中継（OpenBao リポジトリの nbtcp と同じもの）
-FROM golang:1.25-alpine AS nbtcp-build
+FROM golang:1.27-alpine AS nbtcp-build
 WORKDIR /src
 COPY openbao/nbtcp.go ./
 RUN go mod init nbtcp && \
