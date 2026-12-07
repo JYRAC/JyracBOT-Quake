@@ -8,7 +8,7 @@ COPY openbao/nbtcp.go ./
 RUN go mod init nbtcp && \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/nbtcp .
 
-FROM alpine:3.24 AS tools
+FROM alpine:3.25 AS tools
 ARG NETBIRD_VERSION=0.81.5
 ARG BAO_VERSION=2.7.3
 RUN apk add --no-cache curl && \
