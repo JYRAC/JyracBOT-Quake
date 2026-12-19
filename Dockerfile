@@ -10,7 +10,7 @@ RUN go mod init nbtcp && \
 
 FROM alpine:3.25 AS tools
 ARG NETBIRD_VERSION=0.81.5
-ARG BAO_VERSION=2.7.3
+ARG BAO_VERSION=2.7.4
 RUN apk add --no-cache curl && \
     mkdir -p /out && \
     curl -fsSL -o /tmp/netbird.tar.gz \
