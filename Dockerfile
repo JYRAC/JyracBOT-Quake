@@ -23,7 +23,7 @@ RUN apk add --no-cache curl && \
     mv /tmp/bao-extract/bao /out/bao && \
     chmod +x /out/netbird /out/bao
 
-FROM node:22-alpine
+FROM node:26-alpine
 ENV NODE_ENV=production
 WORKDIR /app
 
