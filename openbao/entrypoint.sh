@@ -1,4 +1,7 @@
 #!/bin/sh
+# 通信量対策: NetBird の P2P 接続を試さず、中継だけにする
+export NB_FORCE_RELAY=true
+
 # 起動の流れ（rclone の entrypoint.sh を、Bot 向けに簡略にしたもの）
 #   1. 使い捨ての NB_SETUP_KEY で、NetBird（netstack）に参加する（netbird-up.sh）
 #   2. OPENBAO_WRAPPED_TOKEN を unwrap して、OpenBao のトークンを受け取る（1回しか使えない）
